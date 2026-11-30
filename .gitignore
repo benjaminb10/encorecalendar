@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+/build/
+
+# Notes internes, gardées hors du dépôt public
+BRIEF.md
+CLAUDE.md
