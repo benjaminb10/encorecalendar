@@ -4,7 +4,7 @@ A fast, native macOS calendar with continuous horizontal scrolling. Built in Swi
 calendars your Mac already syncs (Google, iCloud, Exchange…) through EventKit. No account, no server, no AI, no
 subscription. Nothing leaves your Mac.
 
-![Encore Calendar, week view](docs/screenshot.png)
+![Encore Calendar: days slide continuously](docs/scrolling.gif)
 
 ## Why
 
@@ -19,6 +19,8 @@ time grid itself with Core Graphics. Measured on an Apple Silicon MacBook with a
 
 Days slide continuously under two fingers instead of jumping week by week, then snap to the nearest day.
 Events are loaded in date windows around what is on screen, never all at once.
+
+![Encore Calendar, week view](docs/screenshot.png)
 
 ## Features
 
