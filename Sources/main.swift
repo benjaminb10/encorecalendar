@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if self.args.contains("--selftest-ek") { SelfTest.eventKit() }
             if self.args.contains("--seed-demo") { SelfTest.seedDemo(self.main) }
             if self.args.contains("--clear-test") { SelfTest.clearTest() }
+            if self.args.contains("--frames") { Frames.start(self.main) }
         }
     }
 
@@ -240,9 +241,62 @@ final class BenchTarget: NSObject {
     @objc func tick(_ l: CADisplayLink) { fn?(l) }
 }
 
+/// `--frames` : pour fabriquer un GIF. Chaque signal USR1 fait avancer la grille d'une image (aller-retour
+/// d'une semaine avec accélération et freinage), pour qu'un script capture la fenêtre entre deux images.
+final class FrameSource {
+    var handler: () -> Void = {}
+    private let src: DispatchSourceSignal
+    init(signal sig: Int32, queue: DispatchQueue) { src = DispatchSource.makeSignalSource(signal: sig, queue: queue) }
+    func setEventHandler(_ f: @escaping () -> Void) { src.setEventHandler(handler: f) }
+    func resume() { src.resume() }
+}
+
+enum Frames {
+    static var src: FrameSource?
+    static var i = 0
+    static func start(_ c: MainController) {
+        let g = c.grid
+        let base = Double(Days.weekStart(Days.today))
+        g.startDay = base
+        g.scrollToHour(8.5)
+        signal(SIGUSR1, SIG_IGN)
+        let s = FrameSource(signal: SIGUSR1, queue: .main)
+        s.handler = {
+            i += 1
+            // 125 images : pause 8, aller 50, pause 9, retour 50, pause 8.
+            func ease(_ t: Double) -> Double { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
+            var x = 0.0
+            if i <= 8 { x = 0 } else if i <= 58 { x = ease(Double(i - 8) / 50) } else if i <= 67 { x = 1 } else if i <= 117 { x = 1 - ease(Double(i - 67) / 50) }
+            g.startDay = base + 7 * x
+            g.display()
+        }
+        s.setEventHandler { s.handler() }
+        s.resume()
+        src = s
+        log("FRAMES prêt")
+        // --frames-out <dossier> : l'appli dessine elle-même les 125 images de la fenêtre (rapide, sans capture d'écran).
+        if let k = CommandLine.arguments.firstIndex(of: "--frames-out"), CommandLine.arguments.count > k + 1 {
+            let dir = CommandLine.arguments[k + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                let v = c.root
+                for n in 0..<125 {
+                    if n > 0 { s.handler() }
+                    v.layoutSubtreeIfNeeded()
+                    guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+                    v.cacheDisplay(in: v.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: String(format: "%@/f%03d.png", dir, n)))
+                }
+                log("FRAMES écrites")
+                NSApp.terminate(nil)
+            }
+        }
+    }
+}
+
 // MARK: Point d'entrée
 
 mark("main")
+UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
 let app = NSApplication.shared
 let delegate = AppDelegate()
 AppDelegate.shared = delegate

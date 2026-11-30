@@ -48,6 +48,8 @@ final class MainController: NSObject, GridHost, NSWindowDelegate {
         if !window.setFrameUsingName("MainWindow") { window.center() }
         window.delegate = self
         window.isReleasedWhenClosed = false
+        // Pas de restauration de fenêtres par macOS : l'appli se replace seule (évite l'alerte « a quitté inopinément »).
+        window.isRestorable = false
         window.tabbingMode = .disallowed
 
         // Les panneaux SwiftUI (≈150 ms à créer) sont installés juste après le premier dessin de la grille.

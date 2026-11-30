@@ -168,7 +168,7 @@ final class Store {
     // MARK: Lecture
 
     /// `--only-test` (avec le mode test) : n'affiche que l'agenda de test, pour les essais à la souris.
-    private lazy var onlyTest = isTestMode && CommandLine.arguments.contains("--only-test")
+    private lazy var onlyTest = isTestMode && (CommandLine.arguments.contains("--only-test") || CommandLine.arguments.contains("--frames"))
 
     func events(on day: Int) -> [Ev] {
         guard var list = byDay[day] else { return [] }

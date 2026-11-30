@@ -165,6 +165,22 @@ enum SelfTest {
         add("Team drinks", w + 4, 18.5, 20.5, loc: "Le Perchoir")
         add("Market & brunch", w + 5, 11, 13)
         add("Run", w + 6, 10, 11)
-        store.refetch(t - 8, t + 9)
+        // Deuxième semaine, pour que le défilement montre des jours remplis.
+        add("Standup", w + 7, 9.5, 9.75, url: "https://meet.google.com/abc-defg-hij")
+        add("Quarterly review", w + 7, 10, 12)
+        add("Lunch with Tom", w + 7, 12.5, 13.5, loc: "Big Mamma")
+        add("Focus time", w + 8, 9, 11.5)
+        add("Partner call", w + 8, 14, 15, url: "https://zoom.us/j/987654321")
+        add("Offsite", w + 9, 0, 0, allDay: 2)
+        add("Standup", w + 9, 9.5, 9.75, url: "https://meet.google.com/abc-defg-hij")
+        add("Sprint planning", w + 9, 10, 11.5)
+        add("Yoga", w + 9, 18, 19)
+        add("Standup", w + 10, 9.5, 9.75, url: "https://meet.google.com/abc-defg-hij")
+        add("Board prep", w + 10, 13, 15)
+        add("Cinema", w + 10, 20, 22)
+        add("Demo day", w + 11, 14, 16.5)
+        add("Brunch", w + 12, 11, 12.5)
+        add("Long run", w + 13, 9, 10.5)
+        store.refetch(t - 8, t + 16)
     }
 }

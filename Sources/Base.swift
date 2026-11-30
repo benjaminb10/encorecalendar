@@ -2,7 +2,7 @@
 import AppKit
 
 /// Lancé avec `--test-mode` : l'appli refuse toute écriture hors de l'agenda de test.
-let isTestMode = ["--test-mode", "--selftest-ek", "--seed-demo", "--clear-test"].contains { CommandLine.arguments.contains($0) }
+let isTestMode = ["--test-mode", "--selftest-ek", "--seed-demo", "--clear-test", "--frames"].contains { CommandLine.arguments.contains($0) }
 let testCalendarTitle = "Test calendrier maison"
 
 /// Instant du lancement du processus, pour mesurer l'ouverture à froid.
