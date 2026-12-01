@@ -222,9 +222,26 @@ final class DetailModel: ObservableObject {
     // MARK: Visio
 
     /// Ouvre meet.new ; dès que le lien est copié et qu'on revient dans l'appli, il est ajouté.
+    @Published var meetError: String?
+
+    /// Crée la réunion Meet tout seul (navigateur par défaut, en arrière-plan) et met le lien dans l'événement.
     func addMeet() {
+        guard !waitingMeet else { return }
         waitingMeet = true
-        NSWorkspace.shared.open(URL(string: "https://meet.google.com/new")!)
+        meetError = nil
+        let key = ev?.key
+        Meet.create { [weak self] r in
+            guard let self else { return }
+            self.waitingMeet = false
+            switch r {
+            case let .success(u):
+                guard self.isDraft || self.ev?.key == key else { return }
+                self.url = u.absoluteString
+                if !self.isDraft { self.commit() }
+            case let .failure(e):
+                self.meetError = e.localizedDescription
+            }
+        }
     }
 
     func checkPasteboardForMeet() {
@@ -423,10 +440,11 @@ struct DetailPanel: View {
             row("video") {
                 VStack(alignment: .leading, spacing: 6) {
                     Button { model.addMeet() } label: {
-                        Text(model.waitingMeet ? "Copie le lien Meet, il s'ajoutera tout seul" : "Ajouter un lien Google Meet")
+                        Text(model.waitingMeet ? "Création du lien Meet…" : "Ajouter un lien Google Meet")
                             .font(.system(size: 12.5, weight: .medium))
                     }
-                    .buttonStyle(.plain).foregroundStyle(Color.accentRed)
+                    .buttonStyle(.plain).foregroundStyle(Color.accentRed).disabled(model.waitingMeet)
+                    if let e = model.meetError { Text(e).font(.system(size: 11)).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
                     TextField("ou colle un lien Zoom, Teams…", text: $model.url).textFieldStyle(.plain).font(.system(size: 12))
                         .onSubmit { model.commit() }
                 }

@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if self.args.contains("--selftest-ek") { SelfTest.eventKit() }
             if self.args.contains("--seed-demo") { SelfTest.seedDemo(self.main) }
             if self.args.contains("--clear-test") { SelfTest.clearTest() }
+            if self.args.contains("--sticky-test") { Sticky.shared.test() }
             // --set-end <titre exact> <yyyy-MM-dd HH:mm> : corrige l'heure de fin d'un seul événement (±7 jours), à la demande de Ben.
             if let k = self.args.firstIndex(of: "--set-end"), self.args.count > k + 2, let end = Fmt.f("yyyy-MM-dd HH:mm").date(from: self.args[k + 2]) {
                 let st = Store.shared, t = Days.today

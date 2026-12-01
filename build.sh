@@ -34,6 +34,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>NSHumanReadableCopyright</key><string>Encore Calendar, open source (MIT)</string>
 <key>NSSupportsAutomaticTermination</key><false/>
 <key>NSUserNotificationAlertStyle</key><string>alert</string>
+<key>NSAppleEventsUsageDescription</key><string>Pour créer un lien Google Meet tout seul : Encore Calendar ouvre meet.google.com/new dans ton navigateur, lit l'adresse de la réunion puis ferme l'onglet.</string>
 </dict></plist>
 PLIST
 cat > build/entitlements.plist <<ENT
@@ -41,6 +42,7 @@ cat > build/entitlements.plist <<ENT
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>com.apple.security.personal-information.calendars</key><true/>
+<key>com.apple.security.automation.apple-events</key><true/>
 </dict></plist>
 ENT
 DEVID=$(security find-identity -v -p codesigning | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')

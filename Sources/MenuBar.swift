@@ -164,32 +164,47 @@ enum Notifier {
     }
 
     /// Une notification par événement à venir (hors journée entière et refusés), N minutes avant.
+    /// Une notification par rappel de l'événement (« 10 min avant », « au début »…). Sans rappel, le réglage global.
     static func schedule(_ list: [Ev]) {
-        guard authorized, Prefs.notifyMinutes > 0 else { return }
-        let lead = Double(Prefs.notifyMinutes) * 60
         let now = Date()
-        // Marge de 5 s : on ne programme pas ce qui partirait dans l'instant.
-        let soon = Array(list.filter { $0.start.addingTimeInterval(-lead) > now.addingTimeInterval(5) }.prefix(40))
+        let fallback = Prefs.notifyMinutes > 0 ? [Double(Prefs.notifyMinutes) * 60] : []
+        var items: [(fire: Date, lead: Double, ev: Ev)] = []
+        for ev in list {
+            let leads = Set(ev.alarms.isEmpty ? fallback : ev.alarms.map { max(0, $0) })
+            for lead in leads {
+                let fire = ev.start.addingTimeInterval(-lead)
+                // On garde aussi les 5 dernières minutes, pour le rappel à l'écran (Mac qui sortait de veille).
+                if fire > now.addingTimeInterval(-300) { items.append((fire, lead, ev)) }
+            }
+        }
+        func ident(_ ev: Ev, _ lead: Double) -> String { "ev|\(ev.key)|\(Int(lead))|\(ev.title)|\(Int(ev.end.timeIntervalSince1970))|\(ev.video?.absoluteString ?? "")" }
+        Sticky.shared.plan(items.map { StickyItem(id: ident($0.ev, $0.lead), fire: $0.fire, lead: $0.lead, ev: $0.ev) })
+        guard authorized else { return }
+        // Marge de 5 s : macOS ne reçoit pas ce qui partirait dans l'instant.
+        items = items.filter { $0.fire > now.addingTimeInterval(5) }
+        // macOS garde au plus 64 notifications en attente par appli : on prend les 60 plus proches.
+        items.sort { $0.fire < $1.fire }
+        items = Array(items.prefix(60))
         // L'identifiant porte tout ce qui change le contenu : une notification identique n'est jamais retouchée.
-        func ident(_ ev: Ev) -> String { "ev|\(ev.key)|\(Int(lead))|\(ev.title)|\(Int(ev.end.timeIntervalSince1970))|\(ev.video?.absoluteString ?? "")" }
-        var wanted: [String: Ev] = [:]
-        for ev in soon { wanted[ident(ev)] = ev }
+        var wanted: [String: (fire: Date, lead: Double, ev: Ev)] = [:]
+        for it in items { wanted[ident(it.ev, it.lead)] = it }
         let sig = wanted.keys.sorted().joined()
         if sig == lastSig { return }
         lastSig = sig
         let c = UNUserNotificationCenter.current()
-        // Avant, tout était effacé puis recréé toutes les 30 s, pile à :00 et :30 : une notification qui devait partir
-        // à cette seconde-là pouvait être effacée juste avant et jamais recréée (bug du 01/12). On ne fait plus que la différence.
+        // On ne fait que la différence (avant, tout était effacé et recréé toutes les 30 s).
         c.getPendingNotificationRequests { reqs in
             DispatchQueue.main.async {
                 let pending = Set(reqs.map(\.identifier).filter { $0.hasPrefix("ev") })
                 let stale = pending.subtracting(wanted.keys)
                 if !stale.isEmpty { c.removePendingNotificationRequests(withIdentifiers: Array(stale)) }
                 var added = 0
-                for (id, ev) in wanted where !pending.contains(id) {
+                for (id, it) in wanted where !pending.contains(id) {
+                    let ev = it.ev
                     let content = UNMutableNotificationContent()
                     content.title = ev.title
-                    var body = Prefs.notifyMinutes == 1 ? "Dans 1 minute" : "Dans \(Prefs.notifyMinutes) minutes"
+                    let mins = Int((it.lead / 60).rounded())
+                    var body = mins == 0 ? "Maintenant" : (mins < 60 ? "Dans \(mins) min" : "Dans \(Fmt.duration(mins))")
                     body += " · \(Fmt.range(ev.start, ev.end))"
                     if let l = ev.location, !l.isEmpty, !l.hasPrefix("http") { body += " · \(l)" }
                     content.body = body
@@ -200,14 +215,14 @@ enum Notifier {
                     } else {
                         content.categoryIdentifier = "meeting"
                     }
-                    let comps = Days.cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: ev.start.addingTimeInterval(-lead))
+                    let comps = Days.cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: it.fire)
                     let trig = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
                     c.add(UNNotificationRequest(identifier: id, content: content, trigger: trig)) { err in
                         if let err { log("NOTIF ERREUR « \(ev.title) » : \(err)") }
                     }
                     added += 1
                 }
-                log("Notifications : \(wanted.count) programmées (\(added) ajoutées, \(stale.count) retirées), prochaine : \(soon.first.map { "\($0.title) à \(Fmt.time($0.start.addingTimeInterval(-lead)))" } ?? "aucune")")
+                log("Notifications : \(wanted.count) programmées (\(added) ajoutées, \(stale.count) retirées), prochaine : \(items.first.map { "\($0.ev.title) à \(Fmt.time($0.fire))" } ?? "aucune")")
             }
         }
     }

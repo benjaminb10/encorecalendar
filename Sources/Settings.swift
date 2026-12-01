@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var holidays = Prefs.showHolidays
     @State private var declined = Prefs.showDeclined
     @State private var menuTitle = Prefs.menuBarTitle
+    @State private var sticky = Sticky.shared.enabled
     @State private var zones = Prefs.extraTimeZones
     @State private var zoneQuery = ""
     @State private var defaultCal = Store.shared.defaultCalendar?.calendarIdentifier ?? ""
@@ -63,7 +64,7 @@ struct SettingsView: View {
                 .onChange(of: defaultCal) { Store.shared.defaultCalID = defaultCal }
             }
             Section("Réunions") {
-                Picker("Notification avant chaque événement", selection: $notify) {
+                Picker("Événements sans rappel : prévenir", selection: $notify) {
                     Text("Aucune").tag(0)
                     Text("1 minute avant").tag(1)
                     Text("2 minutes avant").tag(2)
@@ -71,7 +72,10 @@ struct SettingsView: View {
                     Text("10 minutes avant").tag(10)
                 }
                 .onChange(of: notify) { apply() }
-                Toggle("Prochaine réunion et compte à rebours dans la barre de menus", isOn: $menuTitle)
+                Toggle("Rappel qui reste à l'écran jusqu'à ce que je le ferme", isOn: $sticky)
+                    .onChange(of: sticky) { Sticky.shared.enabled = sticky }
+                Button("Montrer un rappel d'essai") { Sticky.shared.test() }
+                                Toggle("Prochaine réunion et compte à rebours dans la barre de menus", isOn: $menuTitle)
                     .onChange(of: menuTitle) { apply() }
             }
             Section("Affichage") {

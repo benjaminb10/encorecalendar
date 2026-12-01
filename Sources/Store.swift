@@ -20,6 +20,8 @@ struct Ev {
     let video: URL?
     let status: EKParticipantStatus
     let recurring: Bool
+    /// Rappels de l'événement, en secondes avant le début (0 = au début).
+    let alarms: [Double]
     let holiday: Bool
     let writable: Bool
     /// Jours couverts (bornes incluses).
@@ -49,6 +51,10 @@ struct Ev {
         video = Video.find(in: [e.url?.absoluteString, e.location, e.notes])
         if let me = e.attendees?.first(where: { $0.isCurrentUser }) { status = me.participantStatus } else { status = .unknown }
         recurring = e.hasRecurrenceRules || e.isDetached
+        alarms = (e.alarms ?? []).compactMap { a in
+            if let d = a.absoluteDate { return s.timeIntervalSince(d) }
+            return -a.relativeOffset
+        }
         holiday = false
         writable = Store.canWrite(e.calendar)
         key = "\(e.eventIdentifier ?? e.calendarItemIdentifier)|\(Int(s.timeIntervalSince1970))"
@@ -70,6 +76,7 @@ struct Ev {
         video = nil
         status = .unknown
         recurring = false
+        alarms = []
         holiday = true
         writable = false
         d0 = day
