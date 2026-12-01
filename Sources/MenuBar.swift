@@ -154,7 +154,9 @@ enum Notifier {
                     n.title = "Encore Calendar"
                     n.body = "Essai : les notifications avant tes réunions fonctionnent."
                     n.sound = .default
-                    c.add(UNNotificationRequest(identifier: "essai", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)))
+                    c.add(UNNotificationRequest(identifier: "essai-\(Int(Date().timeIntervalSince1970))", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))) { err in
+                        log("NOTIF essai envoyée : \(err.map { "ERREUR \($0)" } ?? "acceptée par macOS")")
+                    }
                 }
                 MenuBar.shared.refresh()
             }
@@ -200,7 +202,9 @@ enum Notifier {
                     }
                     let comps = Days.cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: ev.start.addingTimeInterval(-lead))
                     let trig = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-                    c.add(UNNotificationRequest(identifier: id, content: content, trigger: trig))
+                    c.add(UNNotificationRequest(identifier: id, content: content, trigger: trig)) { err in
+                        if let err { log("NOTIF ERREUR « \(ev.title) » : \(err)") }
+                    }
                     added += 1
                 }
                 log("Notifications : \(wanted.count) programmées (\(added) ajoutées, \(stale.count) retirées), prochaine : \(soon.first.map { "\($0.title) à \(Fmt.time($0.start.addingTimeInterval(-lead)))" } ?? "aucune")")
