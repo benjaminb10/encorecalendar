@@ -314,11 +314,10 @@ struct DetailPanel: View {
                             .onSubmit { model.commit() }
                     }
                     row("bell") {
-                        Picker("", selection: $model.alarm) {
+                        Picker("", selection: user(\.alarm)) {
                             ForEach(DetailModel.alarmChoices, id: \.0) { Text($0.1).tag($0.0) }
                         }
                         .labelsHidden().pickerStyle(.menu).fixedSize().disabled(!editable)
-                        .onChange(of: model.alarm) { model.changed() }
                     }
                     if !model.attendees.isEmpty { attendeesSection }
                     row("text.alignleft") {
@@ -341,6 +340,18 @@ struct DetailPanel: View {
         .onExitCommand { if model.isDraft { ctl.cancelDraft() } else { ctl.gridSelected(nil) } }
     }
 
+    /// Liaison qui n'enregistre que les changements faits par l'utilisateur. (Un `onChange` se déclenchait aussi quand
+    /// le panneau rechargeait l'événement après un glisser-déposer : la fin était décalée une 2e fois et réenregistrée.)
+    private func user<T: Equatable>(_ kp: ReferenceWritableKeyPath<DetailModel, T>, _ also: ((T, T) -> Void)? = nil) -> Binding<T> {
+        Binding(get: { model[keyPath: kp] }, set: { new in
+            let old = model[keyPath: kp]
+            guard old != new else { return }
+            model[keyPath: kp] = new
+            also?(old, new)
+            model.changed()
+        })
+    }
+
     private func row<C: View>(_ symbol: String, @ViewBuilder _ c: () -> C) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color.faint).frame(width: 16)
@@ -355,23 +366,18 @@ struct DetailPanel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if editable {
                         HStack(spacing: 6) {
-                            DatePicker("", selection: $model.start, displayedComponents: model.allDay ? [.date] : [.date, .hourAndMinute])
+                            // Déplacer le début garde la durée, comme partout ailleurs.
+                            DatePicker("", selection: user(\.start) { old, new in model.end = model.end.addingTimeInterval(new.timeIntervalSince(old)) },
+                                       displayedComponents: model.allDay ? [.date] : [.date, .hourAndMinute])
                                 .labelsHidden().datePickerStyle(.field)
-                                .onChange(of: model.start) { old, new in
-                                    // Déplacer le début garde la durée, comme partout ailleurs.
-                                    model.end = model.end.addingTimeInterval(new.timeIntervalSince(old))
-                                    model.changed()
-                                }
                         }
                         HStack(spacing: 6) {
                             Text("à").foregroundStyle(Color.dim)
-                            DatePicker("", selection: $model.end, displayedComponents: model.allDay ? [.date] : [.date, .hourAndMinute])
+                            DatePicker("", selection: user(\.end), displayedComponents: model.allDay ? [.date] : [.date, .hourAndMinute])
                                 .labelsHidden().datePickerStyle(.field)
-                                .onChange(of: model.end) { model.changed() }
                         }
-                        Toggle("Toute la journée", isOn: $model.allDay)
+                        Toggle("Toute la journée", isOn: user(\.allDay))
                             .toggleStyle(.checkbox).font(.system(size: 12))
-                            .onChange(of: model.allDay) { model.changed() }
                     } else {
                         Text(model.allDay ? Fmt.dayLong(model.start).capitalized + " · toute la journée"
                              : Fmt.dayLong(model.start).capitalized + "\n" + Fmt.range(model.start, model.end))
@@ -383,11 +389,10 @@ struct DetailPanel: View {
                 }
             }
             row("repeat") {
-                Picker("", selection: $model.rec) {
+                Picker("", selection: user(\.rec)) {
                     ForEach(Rec.allCases.filter { $0 != .custom || model.rec == .custom }) { Text($0.label).tag($0) }
                 }
                 .labelsHidden().pickerStyle(.menu).fixedSize().disabled(!editable)
-                .onChange(of: model.rec) { model.changed() }
             }
         }
     }

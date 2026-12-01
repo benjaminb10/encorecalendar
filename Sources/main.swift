@@ -52,6 +52,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if self.args.contains("--selftest-ek") { SelfTest.eventKit() }
             if self.args.contains("--seed-demo") { SelfTest.seedDemo(self.main) }
             if self.args.contains("--clear-test") { SelfTest.clearTest() }
+            // --find <texte> : affiche (lecture seule) les événements des 7 derniers et 7 prochains jours qui contiennent ce texte.
+            if let k = self.args.firstIndex(of: "--find"), self.args.count > k + 1 {
+                let st = Store.shared, t = Days.today
+                for e in st.ek.events(matching: st.ek.predicateForEvents(withStart: Days.date(t - 7), end: Days.date(t + 8), calendars: nil))
+                where (e.title ?? "").localizedCaseInsensitiveContains(self.args[k + 1]) {
+                    log("TROUVÉ « \(e.title ?? "") » \(Fmt.f("EEE d MMM HH:mm").string(from: e.startDate)) → \(Fmt.f("EEE d MMM HH:mm").string(from: e.endDate)) journée=\(e.isAllDay) agenda=\(e.calendar?.title ?? "")")
+                }
+            }
             if self.args.contains("--frames") { Frames.start(self.main) }
         }
     }

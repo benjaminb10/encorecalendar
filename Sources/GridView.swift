@@ -690,8 +690,10 @@ final class GridView: NSView {
             guard !h.ev.holiday, h.ev.writable || alt else { drag = .none; return }
             var part = Part.body
             if !h.banner && h.ev.writable && !alt {
-                if p.y - h.rect.minY < 5 && Days.index(h.ev.start) == dayAt(p.x) { part = .top }
-                else if h.rect.maxY - p.y < 6 { part = .bottom }
+                // Poignées fines (4 pt), et seulement sur un bloc assez haut : sinon on attrape pour déplacer.
+                let edge: CGFloat = h.rect.height >= 28 ? 4 : 0
+                if p.y - h.rect.minY < edge && Days.index(h.ev.start) == dayAt(p.x) { part = .top }
+                else if h.rect.maxY - p.y < edge { part = .bottom }
             }
             drag = .pending(ev: h.ev, part: part, banner: h.banner, origin: p, dup: alt)
             return
@@ -754,13 +756,20 @@ final class GridView: NSView {
             s = Days.snap(s)
             drag = .move(ev: ev, origin: origin, dup: dup, start: s, end: s.addingTimeInterval(ev.end.timeIntervalSince(ev.start)))
         case let .resize(ev, top, _, _):
-            let d = dayAt(p.x)
+            // Le curseur passe dans une autre colonne : c'est un déplacement, pas un étirement sur plusieurs jours
+            // (sinon l'événement dépasse 24 h et file dans la bande « toute la journée »).
+            if dayAt(p.x) != dayAt(dragOrigin.x) {
+                drag = .move(ev: ev, origin: dragOrigin, dup: false, start: ev.start, end: ev.end)
+                updateDrag(p)
+                return
+            }
             let m = (minuteAt(p.y) / 15).rounded() * 15
             if top {
                 let s = min(Days.at(Days.index(ev.start), m), ev.end.addingTimeInterval(-15 * 60))
                 drag = .resize(ev: ev, top: true, start: s, end: ev.end)
             } else {
-                let en = max(Days.at(max(d, ev.d0), m), ev.start.addingTimeInterval(15 * 60))
+                // La fin reste sur le jour où elle était (le jour du morceau attrapé).
+                let en = max(Days.at(dayAt(dragOrigin.x), m), ev.start.addingTimeInterval(15 * 60))
                 drag = .resize(ev: ev, top: false, start: ev.start, end: en)
             }
         case let .moveAllDay(ev, grab, _):
@@ -868,7 +877,7 @@ final class GridView: NSView {
 
     override func mouseMoved(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)
-        if let h = hit(p), !h.banner, h.ev.writable, (p.y - h.rect.minY < 5 || h.rect.maxY - p.y < 6) {
+        if let h = hit(p), !h.banner, h.ev.writable, h.rect.height >= 28, (p.y - h.rect.minY < 4 || h.rect.maxY - p.y < 4) {
             NSCursor.resizeUpDown.set()
         } else {
             NSCursor.arrow.set()
