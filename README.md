@@ -49,7 +49,7 @@ Requires macOS 14 or later on Apple Silicon.
 
 ```sh
 ./build.sh            # builds "build/Encore Calendar.app"
-INSTALL=1 ./build.sh  # also copies it to ~/Applications
+INSTALL=1 ./build.sh  # also copies it to /Applications
 ```
 
 Only the Xcode command line tools are needed (no Xcode project). The script signs with the first "Developer ID

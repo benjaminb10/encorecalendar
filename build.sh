@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds "build/Encore Calendar.app" (Apple Silicon, macOS 14+). Signs with the first "Developer ID Application"
 # identity in the keychain (hardened runtime), or ad hoc if there is none.
-# DEBUG=1: no optimisation. INSTALL=1: copies the app to ~/Applications.
+# DEBUG=1: no optimisation. INSTALL=1: copies the app to /Applications.
 set -e
 cd "${0:A:h}"
 NAME="Encore Calendar"
@@ -47,7 +47,6 @@ DEVID=$(security find-identity -v -p codesigning | grep -o '"Developer ID Applic
 codesign --force --sign "${DEVID:--}" --options runtime --timestamp --entitlements build/entitlements.plist "$APP"
 echo "OK : $APP ($(du -sh "$APP" | cut -f1)) signé par ${DEVID:-ad hoc}"
 if [[ -n $INSTALL ]]; then
-  mkdir -p ~/Applications
-  ditto "$APP" ~/Applications/"$NAME.app"
-  echo "Installé : ~/Applications/$NAME.app"
+  ditto "$APP" /Applications/"$NAME.app"
+  echo "Installé : /Applications/$NAME.app"
 fi
