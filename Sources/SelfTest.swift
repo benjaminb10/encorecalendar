@@ -62,6 +62,8 @@ enum SelfTest {
         func range() -> String? { inTest().first.map { Fmt.range($0.startDate, $0.endDate) } }
         for x in inTest() { try? store.remove(x, span: .thisEvent) }
         // Chaque étape dans son propre tour de boucle, comme des clics distincts (un pas d'annulation chacun).
+        func glisser() -> EKEvent? { inTest().first { $0.title == "Auto-test glisser" } }
+        let wait: [() -> Void] = Array(repeating: {}, count: 7)
         let steps: [() -> Void] = [
             { Ops.create(title: "Auto-test création", start: s, end: e, allDay: false, calendar: tc) },
             { check("création dans l'agenda de test", inTest().count == 1)
@@ -76,6 +78,34 @@ enum SelfTest {
             { check("modifier titre et lieu", inTest().first?.title == "Auto-test renommé" && inTest().first?.location == "Paris")
               if let c = inTest().first { Ops.delete(c) } },
             { check("supprimer", inTest().isEmpty); Ops.undo.undo() },
+            // Déplacer au lendemain un événement affiché dans le panneau, puis modifier sa fin et « toute la journée » depuis le
+            // panneau. Attention : fenêtre en arrière-plan, SwiftUI ne met pas le panneau à jour, donc ces étapes n'attrapent pas
+            // le bug du 01/12 (onChange qui décalait la fin) : celui-là se vérifie à la souris (CLAUDE.md).
+            { if let x = Ops.create(title: "Auto-test glisser", start: Days.at(day, 13 * 60 + 45), end: Days.at(day, 15 * 60 + 30), allDay: false, calendar: tc) {
+                  AppDelegate.shared.main.gridSelected(Ev(x))
+              } },
+            { if let c = glisser() {
+                  let s2 = Days.cal.date(byAdding: .day, value: 1, to: c.startDate)!, e2 = Days.cal.date(byAdding: .day, value: 1, to: c.endDate)!
+                  Ops.move(c, start: s2, end: e2)
+                  if let id = c.eventIdentifier, let m = store.find(id: id, start: s2) { AppDelegate.shared.main.gridSelected(Ev(m)) }
+              } },
+        ] + wait + [
+            { let c = glisser()
+              check("déplacer au lendemain : même horaire (le bug d'affichage du panneau se vérifie à la souris, voir CLAUDE.md)", c.map { Days.index($0.startDate) == day + 1 && Fmt.range($0.startDate, $0.endDate) == "13:45 – 15:30" && !$0.isAllDay } == true)
+              // Modification de la fin depuis le panneau.
+              let m = AppDelegate.shared.main.detailModel
+              check("le panneau affiche l'événement déplacé", m.ev?.title == "Auto-test glisser" && Days.index(m.start) == day + 1)
+              m.end = Days.at(day + 1, 16 * 60)
+              m.changed() },
+        ] + wait + [
+            { let c = glisser()
+              check("panneau : fin changée à 16:00, début inchangé", c.map { Fmt.range($0.startDate, $0.endDate) } == "13:45 – 16:00")
+              let m = AppDelegate.shared.main.detailModel
+              m.allDay = true
+              m.changed() },
+        ] + wait + [
+            { check("panneau : passer en « toute la journée »", glisser()?.isAllDay == true)
+              AppDelegate.shared.main.gridSelected(nil) },
             { check("annuler la suppression (événement recréé)", inTest().first?.title == "Auto-test renommé")
               let p = QuickAdd.parse("Auto-test dej Marc demain 13h")
               if let ps = p.start, let pe = p.end {

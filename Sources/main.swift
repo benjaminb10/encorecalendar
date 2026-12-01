@@ -63,6 +63,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     catch { log("ÉCHEC \(error.localizedDescription)") }
                 } else { log("ÉCHEC \(hits.count) événement(s) trouvé(s), rien modifié") }
             }
+            // --notif-status : ce que macOS sait des notifications de l'appli (lecture seule).
+            if self.args.contains("--notif-status") {
+                let c = UNUserNotificationCenter.current()
+                c.getNotificationSettings { st in
+                    log("NOTIF autorisation=\(st.authorizationStatus.rawValue) (2=oui) alertes=\(st.alertSetting.rawValue) (2=oui) style=\(st.alertStyle.rawValue) (1=bannière, 2=alerte) son=\(st.soundSetting.rawValue) centre=\(st.notificationCenterSetting.rawValue)")
+                }
+                c.getPendingNotificationRequests { reqs in
+                    let f = Fmt.f("EEE d HH:mm:ss")
+                    let next = reqs.compactMap { r -> (Date, String)? in
+                        guard let t = r.trigger as? UNCalendarNotificationTrigger, let d = t.nextTriggerDate() else { return nil }
+                        return (d, r.content.title)
+                    }.sorted { $0.0 < $1.0 }
+                    log("NOTIF en attente : \(reqs.count)")
+                    for (d, t) in next.prefix(5) { log("NOTIF   \(f.string(from: d))  \(t)") }
+                }
+                c.getDeliveredNotifications { del in
+                    log("NOTIF délivrées encore visibles : \(del.count)")
+                    for n in del.sorted(by: { $0.date < $1.date }) { log("NOTIF   délivrée \(Fmt.f("EEE d HH:mm").string(from: n.date))  \(n.request.content.title)") }
+                }
+            }
             // --find <texte> : affiche (lecture seule) les événements des 7 derniers et 7 prochains jours qui contiennent ce texte.
             if let k = self.args.firstIndex(of: "--find"), self.args.count > k + 1 {
                 let st = Store.shared, t = Days.today

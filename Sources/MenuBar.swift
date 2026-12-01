@@ -166,31 +166,46 @@ enum Notifier {
         guard authorized, Prefs.notifyMinutes > 0 else { return }
         let lead = Double(Prefs.notifyMinutes) * 60
         let now = Date()
-        let soon = list.filter { $0.start.addingTimeInterval(-lead) > now }.prefix(40)
-        let sig = soon.map { "\($0.key)\($0.title)" }.joined() + "\(lead)"
+        // Marge de 5 s : on ne programme pas ce qui partirait dans l'instant.
+        let soon = Array(list.filter { $0.start.addingTimeInterval(-lead) > now.addingTimeInterval(5) }.prefix(40))
+        // L'identifiant porte tout ce qui change le contenu : une notification identique n'est jamais retouchée.
+        func ident(_ ev: Ev) -> String { "ev|\(ev.key)|\(Int(lead))|\(ev.title)|\(Int(ev.end.timeIntervalSince1970))|\(ev.video?.absoluteString ?? "")" }
+        var wanted: [String: Ev] = [:]
+        for ev in soon { wanted[ident(ev)] = ev }
+        let sig = wanted.keys.sorted().joined()
         if sig == lastSig { return }
         lastSig = sig
         let c = UNUserNotificationCenter.current()
-        c.removeAllPendingNotificationRequests()
-        for ev in soon {
-            let content = UNMutableNotificationContent()
-            content.title = ev.title
-            var body = Prefs.notifyMinutes == 1 ? "Dans 1 minute" : "Dans \(Prefs.notifyMinutes) minutes"
-            body += " · \(Fmt.range(ev.start, ev.end))"
-            if let l = ev.location, !l.isEmpty, !l.hasPrefix("http") { body += " · \(l)" }
-            content.body = body
-            content.sound = .default
-            if let v = ev.video {
-                content.categoryIdentifier = "meeting-video"
-                content.userInfo = ["url": v.absoluteString]
-            } else {
-                content.categoryIdentifier = "meeting"
+        // Avant, tout était effacé puis recréé toutes les 30 s, pile à :00 et :30 : une notification qui devait partir
+        // à cette seconde-là pouvait être effacée juste avant et jamais recréée (bug du 01/12). On ne fait plus que la différence.
+        c.getPendingNotificationRequests { reqs in
+            DispatchQueue.main.async {
+                let pending = Set(reqs.map(\.identifier).filter { $0.hasPrefix("ev") })
+                let stale = pending.subtracting(wanted.keys)
+                if !stale.isEmpty { c.removePendingNotificationRequests(withIdentifiers: Array(stale)) }
+                var added = 0
+                for (id, ev) in wanted where !pending.contains(id) {
+                    let content = UNMutableNotificationContent()
+                    content.title = ev.title
+                    var body = Prefs.notifyMinutes == 1 ? "Dans 1 minute" : "Dans \(Prefs.notifyMinutes) minutes"
+                    body += " · \(Fmt.range(ev.start, ev.end))"
+                    if let l = ev.location, !l.isEmpty, !l.hasPrefix("http") { body += " · \(l)" }
+                    content.body = body
+                    content.sound = .default
+                    if let v = ev.video {
+                        content.categoryIdentifier = "meeting-video"
+                        content.userInfo = ["url": v.absoluteString]
+                    } else {
+                        content.categoryIdentifier = "meeting"
+                    }
+                    let comps = Days.cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: ev.start.addingTimeInterval(-lead))
+                    let trig = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                    c.add(UNNotificationRequest(identifier: id, content: content, trigger: trig))
+                    added += 1
+                }
+                log("Notifications : \(wanted.count) programmées (\(added) ajoutées, \(stale.count) retirées), prochaine : \(soon.first.map { "\($0.title) à \(Fmt.time($0.start.addingTimeInterval(-lead)))" } ?? "aucune")")
             }
-            let comps = Days.cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: ev.start.addingTimeInterval(-lead))
-            let trig = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-            c.add(UNNotificationRequest(identifier: "ev-\(ev.key)", content: content, trigger: trig))
         }
-        log("Notifications programmées : \(soon.count) (prochaine : \(soon.first.map { "\($0.title) à \(Fmt.time($0.start.addingTimeInterval(-lead)))" } ?? "aucune"))")
     }
     private static var lastSig = ""
 }

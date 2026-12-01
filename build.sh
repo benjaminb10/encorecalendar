@@ -33,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>NSCalendarsUsageDescription</key><string>Encore Calendar affiche et modifie les agendas déjà synchronisés par macOS (Google, iCloud…). Rien ne quitte ce Mac.</string>
 <key>NSHumanReadableCopyright</key><string>Encore Calendar, open source (MIT)</string>
 <key>NSSupportsAutomaticTermination</key><false/>
+<key>NSUserNotificationAlertStyle</key><string>alert</string>
 </dict></plist>
 PLIST
 cat > build/entitlements.plist <<ENT
