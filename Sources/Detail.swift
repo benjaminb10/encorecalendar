@@ -109,6 +109,7 @@ final class DetailModel: ObservableObject {
         isDraft = false
         self.ev = ev
         waitingMeet = false
+        guests = []; guestDraft = ""; meetRequested = false; googleError = nil; meetError = nil
         ekRef = ev?.ek
         guard let ev, let e = ekRef else {
             attendees = []
@@ -143,6 +144,7 @@ final class DetailModel: ObservableObject {
         ev = nil
         ekRef = nil
         isDraft = true
+        guests = []; guestDraft = ""; meetRequested = false; googleError = nil; meetError = nil
         title = ""
         self.start = start
         self.end = end
@@ -167,6 +169,22 @@ final class DetailModel: ObservableObject {
             let t = title.trimmingCharacters(in: .whitespaces)
             var s = start, e = end
             if allDay { s = Days.cal.startOfDay(for: s); e = max(Days.cal.startOfDay(for: e), s.addingTimeInterval(86400)) }
+            if useGoogle && (!guests.isEmpty || meetRequested) {
+                // Invités ou Meet : l'événement est créé directement chez Google (qui envoie les invitations),
+                // macOS le synchronise ensuite.
+                googleBusy = true
+                Google.shared.create(title: t.isEmpty ? "Nouvel événement" : t, start: s, end: e, allDay: allDay, calendar: cal,
+                                     location: location, notes: notes, guests: guests, meet: meetRequested,
+                                     alarmMinutes: alarm >= 0 ? alarm : nil) { [weak self] r in
+                    guard let self else { return }
+                    self.googleBusy = false
+                    switch r {
+                    case .success: self.ctl?.cancelDraft()
+                    case let .failure(err): self.googleError = err.localizedDescription
+                    }
+                }
+                return
+            }
             guard let x = Ops.create(title: t.isEmpty ? "Nouvel événement" : t, start: s, end: e, allDay: allDay, calendar: cal,
                                      location: location.isEmpty ? nil : location, notes: notes.isEmpty ? nil : notes,
                                      url: URL(string: url.trimmingCharacters(in: .whitespaces))) else { return }
@@ -223,10 +241,53 @@ final class DetailModel: ObservableObject {
 
     /// Ouvre meet.new ; dès que le lien est copié et qu'on revient dans l'appli, il est ajouté.
     @Published var meetError: String?
+    /// Invités ajoutés dans le panneau (envoyés par Google) et lien Meet demandé pour un brouillon.
+    @Published var guests: [String] = []
+    @Published var guestDraft = ""
+    @Published var meetRequested = false
+    @Published var googleBusy = false
+    @Published var googleError: String?
+
+    var calendar: EKCalendar? { Store.shared.calendars.first { $0.calendarIdentifier == calID } }
+    var isGoogleCal: Bool { Google.isGoogle(calendar) }
+    var useGoogle: Bool { isGoogleCal && Google.shared.connected }
+
+    /// Ajoute un invité : tout de suite chez Google pour un événement existant, à la création pour un brouillon.
+    func addGuest() {
+        let mail = guestDraft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard mail.contains("@"), mail.contains("."), !mail.contains(" ") else { googleError = "Adresse email invalide."; return }
+        guestDraft = ""
+        googleError = nil
+        if isDraft { if !guests.contains(mail) { guests.append(mail) }; return }
+        guard let e = ekRef ?? ev?.ek else { return }
+        googleBusy = true
+        guests.append(mail)
+        Google.shared.update(e, addGuests: [mail], addMeet: false) { [weak self] r in
+            guard let self else { return }
+            self.googleBusy = false
+            if case let .failure(err) = r { self.googleError = err.localizedDescription; self.guests.removeAll { $0 == mail } }
+        }
+    }
 
     /// Crée la réunion Meet tout seul (navigateur par défaut, en arrière-plan) et met le lien dans l'événement.
     func addMeet() {
         guard !waitingMeet else { return }
+        if useGoogle {
+            // Par l'API Google : rien ne s'ouvre, le lien est rattaché à l'événement chez Google.
+            if isDraft { meetRequested = true; return }
+            guard let e = ekRef ?? ev?.ek else { return }
+            waitingMeet = true
+            meetError = nil
+            Google.shared.update(e, addGuests: [], addMeet: true) { [weak self] r in
+                guard let self else { return }
+                self.waitingMeet = false
+                switch r {
+                case let .success(u): if let u { self.url = u.absoluteString }
+                case let .failure(err): self.meetError = err.localizedDescription
+                }
+            }
+            return
+        }
         waitingMeet = true
         meetError = nil
         let key = ev?.key
@@ -337,6 +398,7 @@ struct DetailPanel: View {
                         .labelsHidden().pickerStyle(.menu).fixedSize().disabled(!editable)
                     }
                     if !model.attendees.isEmpty { attendeesSection }
+                    if editable && model.isGoogleCal { inviteSection }
                     row("text.alignleft") {
                         TextField("Notes", text: $model.notes, axis: .vertical)
                             .textFieldStyle(.plain).lineLimit(1...14).disabled(!editable)
@@ -436,6 +498,14 @@ struct DetailPanel: View {
                     }
                 }
             }
+        } else if editable && model.meetRequested {
+            row("video") {
+                HStack(spacing: 8) {
+                    Text("Lien Google Meet créé à l'enregistrement").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accentRed)
+                    Button { model.meetRequested = false } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)) }
+                        .buttonStyle(.plain).foregroundStyle(Color.faint).help("Retirer")
+                }
+            }
         } else if editable {
             row("video") {
                 VStack(alignment: .leading, spacing: 6) {
@@ -448,6 +518,39 @@ struct DetailPanel: View {
                     TextField("ou colle un lien Zoom, Teams…", text: $model.url).textFieldStyle(.plain).font(.system(size: 12))
                         .onSubmit { model.commit() }
                 }
+            }
+        }
+    }
+
+    /// Inviter par email : Google envoie l'invitation (compte Google connecté requis).
+    @ObservedObject private var google = Google.shared
+    @ViewBuilder
+    private var inviteSection: some View {
+        row("person.badge.plus") {
+            VStack(alignment: .leading, spacing: 6) {
+                if google.connected {
+                    HStack(spacing: 6) {
+                        TextField("Inviter (email)", text: $model.guestDraft).textFieldStyle(.plain).font(.system(size: 12.5))
+                            .onSubmit { model.addGuest() }
+                        if model.googleBusy { ProgressView().controlSize(.small) }
+                    }
+                    ForEach(model.guests, id: \.self) { g in
+                        HStack(spacing: 6) {
+                            Image(systemName: model.isDraft ? "envelope" : "paperplane").font(.system(size: 10)).foregroundStyle(Color.faint)
+                            Text(g).font(.system(size: 12))
+                            Text(model.isDraft ? "invité à la création" : "invitation envoyée").font(.system(size: 10.5)).foregroundStyle(Color.faint)
+                            if model.isDraft {
+                                Button { model.guests.removeAll { $0 == g } } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 10)) }
+                                    .buttonStyle(.plain).foregroundStyle(Color.faint)
+                            }
+                        }
+                    }
+                } else {
+                    Button(google.connecting ? "Connexion à Google…" : "Connecter Google pour inviter des participants") { google.connect() }
+                        .buttonStyle(.plain).foregroundStyle(Color.accentRed).font(.system(size: 12.5, weight: .medium))
+                        .disabled(google.connecting || !google.configured)
+                }
+                if let e = model.googleError { Text(e).font(.system(size: 11)).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
             }
         }
     }

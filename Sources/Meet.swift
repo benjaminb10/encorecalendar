@@ -46,7 +46,7 @@ enum Meet {
         tell application id "\(id)"
             repeat with w in windows
                 repeat with t in tabs of w
-                    if URL of t is "\(url)" then
+                    if URL of t contains "\(code(url) ?? url)" then
                         close t
                         return
                     end if

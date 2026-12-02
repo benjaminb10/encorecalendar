@@ -63,6 +63,9 @@ struct SettingsView: View {
                 }
                 .onChange(of: defaultCal) { Store.shared.defaultCalID = defaultCal }
             }
+            Section("Compte Google (invitations et liens Meet)") {
+                GoogleRow()
+            }
             Section("Réunions") {
                 Picker("Événements sans rappel : prévenir", selection: $notify) {
                     Text("Aucune").tag(0)
@@ -121,5 +124,22 @@ struct SettingsView: View {
         let d = tz.secondsFromGMT() - TimeZone.current.secondsFromGMT()
         let h = d / 3600, m = abs(d % 3600) / 60
         return (d >= 0 ? "+" : "−") + "\(abs(h)) h" + (m > 0 ? String(format: " %02d", m) : "")
+    }
+}
+
+struct GoogleRow: View {
+    @ObservedObject private var g = Google.shared
+    var body: some View {
+        HStack {
+            if let mail = g.email, g.connected {
+                Text("Connecté : \(mail)")
+                Spacer()
+                Button("Déconnecter") { g.disconnect() }
+            } else {
+                Text(g.configured ? "Pas connecté" : "Identifiant Google manquant (voir README)").foregroundStyle(.secondary)
+                Spacer()
+                Button(g.connecting ? "Connexion…" : "Connecter Google") { g.connect() }.disabled(g.connecting || !g.configured)
+            }
+        }
     }
 }
