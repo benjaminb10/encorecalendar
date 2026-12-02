@@ -72,7 +72,7 @@ struct SettingsView: View {
                     Text("10 minutes avant").tag(10)
                 }
                 .onChange(of: notify) { apply() }
-                Toggle("Rappel qui reste à l'écran jusqu'à ce que je le ferme", isOn: $sticky)
+                Toggle("En plus des notifications, une fenêtre qui reste à l'écran", isOn: $sticky)
                     .onChange(of: sticky) { Sticky.shared.enabled = sticky }
                 Button("Montrer un rappel d'essai") { Sticky.shared.test() }
                                 Toggle("Prochaine réunion et compte à rebours dans la barre de menus", isOn: $menuTitle)

@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 let st = Store.shared, t = Days.today
                 for e in st.ek.events(matching: st.ek.predicateForEvents(withStart: Days.date(t - 7), end: Days.date(t + 8), calendars: nil))
                 where (e.title ?? "").localizedCaseInsensitiveContains(self.args[k + 1]) {
-                    log("TROUVÉ « \(e.title ?? "") » \(Fmt.f("EEE d MMM HH:mm").string(from: e.startDate)) → \(Fmt.f("EEE d MMM HH:mm").string(from: e.endDate)) journée=\(e.isAllDay) agenda=\(e.calendar?.title ?? "")")
+                    log("TROUVÉ « \(e.title ?? "") » \(Fmt.f("EEE d MMM HH:mm").string(from: e.startDate)) → \(Fmt.f("EEE d MMM HH:mm").string(from: e.endDate)) journée=\(e.isAllDay) agenda=\(e.calendar?.title ?? "") rappels(min avant)=\((e.alarms ?? []).map { $0.absoluteDate.map { d in Int(e.startDate.timeIntervalSince(d) / 60) } ?? Int(-$0.relativeOffset / 60) })")
                 }
             }
             if self.args.contains("--frames") { Frames.start(self.main) }

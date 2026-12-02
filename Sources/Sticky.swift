@@ -1,7 +1,9 @@
-// Rappel qui reste à l'écran : une petite fenêtre en haut à droite, au-dessus de tout, à l'heure de chaque rappel,
-// jusqu'à ce qu'on la ferme (ou que l'événement soit fini). Ne dépend pas du style « Bannière » ou « Alertes » de macOS.
+// Suit l'heure de chaque rappel : retire du centre de notifications le rappel précédent du même événement (un seul visible),
+// et, si l'option est cochée (désactivée par défaut, choix de Ben du 02/12 : notifications natives), montre une fenêtre
+// en haut à droite qui reste jusqu'à ce qu'on la ferme.
 import AppKit
 import SwiftUI
+import UserNotifications
 
 struct StickyItem {
     let id: String
@@ -14,11 +16,11 @@ final class Sticky {
     static let shared = Sticky()
     private var items: [StickyItem] = []
     private var shown = Set<String>()
-    private var panels: [(id: String, end: Date, panel: NSPanel)] = []
+    private var panels: [(key: String, end: Date, panel: NSPanel)] = []
     private var timer: Timer?
 
     var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: "stickyReminders") as? Bool ?? true }
+        get { UserDefaults.standard.object(forKey: "stickyReminders") as? Bool ?? false }
         set { UserDefaults.standard.set(newValue, forKey: "stickyReminders") }
     }
 
@@ -47,9 +49,14 @@ final class Sticky {
         // Ferme ceux dont l'événement est fini.
         for p in panels where p.end < now { p.panel.orderOut(nil); log("RAPPEL fermé (événement fini)") }
         panels.removeAll { $0.end < now }
-        guard enabled else { return }
         for it in items where it.fire <= now.addingTimeInterval(1) && it.fire > now.addingTimeInterval(-300) && !shown.contains(it.id) && it.ev.end > now {
             shown.insert(it.id)
+            // Un seul rappel visible par événement : le nouveau remplace l'ancien (notification native et fenêtre).
+            let older = items.filter { $0.ev.key == it.ev.key && $0.lead > it.lead }.map(\.id)
+            if !older.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: older) }
+            guard enabled else { continue }
+            for p in panels where p.key == it.ev.key { p.panel.orderOut(nil) }
+            panels.removeAll { $0.key == it.ev.key }
             show(it)
         }
         if shown.count > 500 { shown = Set(shown.suffix(200)) }
@@ -81,7 +88,7 @@ final class Sticky {
             self?.restack()
         }
         p.contentView = NSHostingView(rootView: StickyView(item: it, close: close))
-        panels.append((it.id, it.ev.end, p))
+        panels.append((it.ev.key, it.ev.end, p))
         restack()
         p.orderFrontRegardless()
         log("RAPPEL affiché « \(it.ev.title) » visible=\(p.isVisible) cadre=\(p.frame)")
